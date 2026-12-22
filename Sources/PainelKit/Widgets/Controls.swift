@@ -269,19 +269,34 @@ public struct PainelChipGrid: View {
     var chips: [PainelChip]
     var columns: Int
     var sort: Bool
+    var limit: Int?
+    var counts: Bool
 
-    public init(_ chips: [PainelChip], columns: Int = 3, sort: Bool = true) {
+    /// `limit` keeps that many chips (problems first when sorted) and ends with a
+    /// "+N" chip for the rest; `counts` false drops the counts row.
+    public init(_ chips: [PainelChip], columns: Int = 3, sort: Bool = true, limit: Int? = nil, counts: Bool = true) {
         self.chips = chips
         self.columns = max(1, columns)
         self.sort = sort
+        self.limit = limit.map { max(1, $0) }
+        self.counts = counts
     }
 
-    public var body: some View {
+    /// The chips drawn, problems first when sorted, and how many the "+N"
+    /// chip stands for: with a limit, the last place goes to that chip.
+    public static func kept(_ chips: [PainelChip], sort: Bool, limit: Int?) -> (chips: [PainelChip], rest: Int) {
         let shown = sort ? chips.enumerated().sorted {
             $0.element.status.rank != $1.element.status.rank ? $0.element.status.rank > $1.element.status.rank : $0.offset < $1.offset
         }.map(\.element) : chips
+        let kept = limit.map { shown.count > $0 ? Array(shown.prefix(max(0, $0 - 1))) : shown } ?? shown
+        return (kept, shown.count - kept.count)
+    }
+
+    public var body: some View {
         let counts = PainelChip.counts(chips)
+        let (kept, rest) = Self.kept(chips, sort: sort, limit: limit)
         VStack(alignment: .leading, spacing: u * 0.7) {
+            if self.counts {
             HStack(spacing: u) {
                 ForEach([PainelStatus.ok, .warn, .crit], id: \.self) { s in
                     HStack(spacing: u * 0.3) {
@@ -294,13 +309,25 @@ public struct PainelChipGrid: View {
                 }
                 Spacer(minLength: 0)
             }
+            }
             // 1, 2 or up to `columns` columns, by the width there is.
             PainelFlowGrid(minColumnWidth: u * 9.5, maxColumns: columns, spacing: u * 0.5, fillLastRow: false) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, chip in
+                ForEach(Array(kept.enumerated()), id: \.element.id) { i, chip in
                     chipView(chip).opacity(staggered(progress, index: i, step: 0.04))
                 }
+                if rest > 0 { moreView(rest) }
             }
         }
+    }
+
+    private func moreView(_ count: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: u * 0.45, style: .continuous)
+        return Text("+\(count)")
+            .font(theme.number(u, 0.92, .medium)).foregroundStyle(theme.colors.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, u * 0.6).padding(.vertical, u * 0.45)
+            .overlay(shape.strokeBorder(theme.colors.border, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            .accessibilityLabel(strings.more + " \(count)")
     }
 
     private func chipView(_ chip: PainelChip) -> some View {
@@ -341,13 +368,31 @@ extension PainelStatus {
 public struct PainelLogLine: Identifiable, Sendable {
     public enum Level: String, Sendable, CaseIterable {
         case debug = "DEBUG", info = "INFO", warn = "WARN", error = "ERROR"
+        /// A line that names no level: the viewer leaves its badge empty.
+        case none = ""
 
         public var status: PainelStatus {
             switch self {
             case .error: .crit
             case .warn: .warn
-            case .info, .debug: .unknown
+            case .info, .debug, .none: .unknown
             }
+        }
+
+        /// The level a raw line names, as a word of its own: ERROR, ERR, FATAL,
+        /// PANIC, CRITICAL, WARN, WARNING, INFO, DEBUG, TRACE (any case).
+        public static func named(in text: String) -> Level {
+            let words = text.split(whereSeparator: { !$0.isLetter }).prefix(12).map { $0.uppercased() }
+            for word in words {
+                switch word {
+                case "ERROR", "ERR", "FATAL", "PANIC", "CRITICAL", "CRIT": return .error
+                case "WARN", "WARNING": return .warn
+                case "INFO", "NOTICE": return .info
+                case "DEBUG", "TRACE": return .debug
+                default: continue
+                }
+            }
+            return .none
         }
     }
 
@@ -363,6 +408,18 @@ public struct PainelLogLine: Identifiable, Sendable {
         self.time = time
         self.level = level
         self.message = message
+    }
+
+    /// A raw log line read as one: a leading time (`12:04:05`, `2026-12-22T12:04:05Z`,
+    /// `2026-12-22 12:04:05`) becomes `time` as hours, minutes and seconds, a
+    /// leading `[name]` or `name:` before the level becomes `source`, and the
+    /// level is the first level word. The message is the line as written.
+    public static func parse(_ raw: String, id: Int) -> PainelLogLine {
+        var time = ""
+        if let m = raw.firstMatch(of: /^(?:\d{4}-\d{2}-\d{2}[T ])?(\d{2}:\d{2}:\d{2})/) { time = String(m.1) }
+        var source = ""
+        if let m = raw.firstMatch(of: /\[([A-Za-z0-9_.\/-]{1,24})\]/) { source = String(m.1) }
+        return PainelLogLine(id: id, source: source, time: time, level: .named(in: raw), message: raw)
     }
 
     /// Lines whose source or message contains `query` (case and accent insensitive); all lines for an empty query.
@@ -401,20 +458,39 @@ public struct PainelLogViewer: View {
     var lines: [PainelLogLine]
     var query: Binding<String>?
     var customPlaceholder: String?
+    var filterable: Bool
+    var summary: String?
+    var marks: (@Sendable (String) -> [Range<String.Index>])?
+    var columns: Bool
     private var placeholder: String { customPlaceholder ?? strings.filter }
 
-    /// `placeholder` nil uses `PainelStrings.filter`.
-    public init(_ lines: [PainelLogLine], query: Binding<String>? = nil, initialQuery: String = "", placeholder: String? = nil) {
+    /// `placeholder` nil uses `PainelStrings.filter`. With `filterable` false the
+    /// lines are shown as given (the host filtered them) and the field becomes
+    /// `summary`, else the line count. `marks` finds what to highlight in a
+    /// message when there is no query. `columns` false hides the source, time
+    /// and level columns when no line has them.
+    public init(_ lines: [PainelLogLine], query: Binding<String>? = nil, initialQuery: String = "", placeholder: String? = nil,
+                filterable: Bool = true, summary: String? = nil, marks: (@Sendable (String) -> [Range<String.Index>])? = nil,
+                columns: Bool = true) {
         self.lines = lines
         self.query = query
         self._ownQuery = State(initialValue: initialQuery)
         self.customPlaceholder = placeholder
+        self.filterable = filterable
+        self.summary = summary
+        self.marks = marks
+        self.columns = columns
     }
 
     public var body: some View {
         let binding = query ?? $ownQuery
-        let shown = PainelLogLine.filter(lines, query: binding.wrappedValue)
+        let shown = filterable ? PainelLogLine.filter(lines, query: binding.wrappedValue) : lines
         VStack(alignment: .leading, spacing: u * 0.5) {
+            if !filterable {
+                Text(summary ?? strings.linesShown(lines.count, lines.count))
+                    .font(theme.captionFont(u)).foregroundStyle(theme.colors.muted).lineLimit(1)
+                    .contentTransition(.numericText())
+            } else {
             HStack(spacing: u * 0.45) {
                 PainelIcon("magnifyingglass", size: 0.9, color: theme.colors.muted)
                 if still {
@@ -431,14 +507,15 @@ public struct PainelLogViewer: View {
             .padding(.horizontal, u * 0.6).padding(.vertical, u * 0.4)
             .background(theme.colors.highlight, in: RoundedRectangle(cornerRadius: u * 0.4, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: u * 0.4, style: .continuous).strokeBorder(theme.colors.border))
+            }
 
             let list = VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown) { line in row(line, query: binding.wrappedValue) }
+                ForEach(shown) { line in row(line, query: filterable ? binding.wrappedValue : "") }
             }
             if still {
-                list.frame(maxHeight: .infinity, alignment: .top).clipped()
+                list.frame(maxHeight: .infinity, alignment: .bottom).clipped()
             } else {
-                ScrollView(.vertical) { list }.scrollIndicators(.automatic)
+                ScrollView(.vertical) { list }.scrollIndicators(.automatic).defaultScrollAnchor(.bottom)
             }
         }
     }
@@ -446,9 +523,15 @@ public struct PainelLogViewer: View {
     private func row(_ line: PainelLogLine, query: String) -> some View {
         let mono = Font.system(size: u * 0.86, design: .monospaced)
         let problem = line.level.status.isProblem
+        let sources = columns && lines.contains { !$0.source.isEmpty }
+        let times = columns && lines.contains { !$0.time.isEmpty }
+        let levels = columns && lines.contains { $0.level != .none }
         return HStack(alignment: .firstTextBaseline, spacing: u * 0.6) {
-            Text(line.source).foregroundStyle(theme.colors.muted).frame(width: u * 5.6, alignment: .leading).lineLimit(1)
-            Text(line.time).foregroundStyle(theme.colors.faint)
+            if sources {
+                Text(line.source).foregroundStyle(theme.colors.muted).frame(width: u * 5.6, alignment: .leading).lineLimit(1)
+            }
+            if times { Text(line.time).foregroundStyle(theme.colors.faint).frame(width: u * 4.6, alignment: .leading) }
+            if levels {
             Text(line.level.rawValue)
                 .font(.system(size: u * 0.74, weight: problem ? .semibold : .regular, design: .monospaced))
                 .foregroundStyle(problem ? line.level.status.color(theme) : theme.colors.faint)
@@ -456,6 +539,7 @@ public struct PainelLogViewer: View {
                 .background(problem ? line.level.status.color(theme).opacity(0.13) : .clear,
                             in: RoundedRectangle(cornerRadius: u * 0.2, style: .continuous))
                 .frame(width: u * 3.6, alignment: .leading)
+            }
             Text(highlighted(line.message, query: query)).foregroundStyle(theme.colors.text).lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -467,7 +551,8 @@ public struct PainelLogViewer: View {
 
     private func highlighted(_ text: String, query: String) -> AttributedString {
         var a = AttributedString(text)
-        for r in PainelLogLine.matches(text, query: query) {
+        let ranges = query.isEmpty ? (marks?(text) ?? []) : PainelLogLine.matches(text, query: query)
+        for r in ranges {
             guard let lo = AttributedString.Index(r.lowerBound, within: a), let hi = AttributedString.Index(r.upperBound, within: a) else { continue }
             a[lo..<hi].backgroundColor = theme.colors.warn.opacity(0.28)
             a[lo..<hi].foregroundColor = theme.colors.strong
@@ -623,29 +708,46 @@ public struct PainelSwitch: View {
     @Environment(\.painelUnit) private var u
     @Environment(\.painelStrings) private var strings
     @Themed private var theme
-    @Binding var isOn: Bool
+    var state: Bool?
     var label: String
+    var flip: () -> Void
 
+    /// A switch that turns its own binding.
     public init(isOn: Binding<Bool>, label: String = "") {
-        self._isOn = isOn
+        self.state = isOn.wrappedValue
         self.label = label
+        self.flip = { isOn.wrappedValue.toggle() }
+    }
+
+    /// A switch whose state lives elsewhere: `state` nil is not known yet (the
+    /// knob sits in the middle on a dashed track), and a press only calls
+    /// `action`; the drawn state changes when `state` does.
+    public init(state: Bool?, label: String = "", action: @escaping () -> Void) {
+        self.state = state
+        self.label = label
+        self.flip = action
     }
 
     public var body: some View {
         let w = u * 2.3, h = u * 1.35
+        let isOn = state == true
         Capsule()
-            .fill(isOn ? theme.colors.accent : theme.colors.dim)
+            .fill(isOn ? theme.colors.accent : theme.colors.dim.opacity(state == nil ? 0.35 : 1))
+            .overlay {
+                if state == nil { Capsule().strokeBorder(theme.colors.dim, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
+            }
             .frame(width: w, height: h)
-            .overlay(alignment: isOn ? .trailing : .leading) {
+            .overlay(alignment: state == nil ? .center : isOn ? .trailing : .leading) {
                 Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
                     .padding(2)
             }
-            .onTapGesture { withAnimation(theme.motion.spring) { isOn.toggle() } }
+            .animation(theme.motion.spring, value: state)
+            .onTapGesture { withAnimation(theme.motion.spring) { flip() } }
             .accessibilityElement()
             .accessibilityLabel(label)
-            .accessibilityValue(isOn ? strings.on : strings.off)
+            .accessibilityValue(state == nil ? strings.pending : isOn ? strings.on : strings.off)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { isOn.toggle() }
+            .accessibilityAction { flip() }
     }
 }
 

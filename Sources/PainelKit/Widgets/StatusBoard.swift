@@ -285,10 +285,14 @@ public struct PainelUptimeStrip: View {
     @State private var hovered: Int?
     var days: PainelUptimeDays
     var showsCaption: Bool
+    var words: PainelStripWords?
 
-    public init(_ days: PainelUptimeDays, caption: Bool = true) {
+    /// `words` names the ticks when each is not a day (an hour, a slice of a
+    /// window): nil writes days with `PainelStrings`.
+    public init(_ days: PainelUptimeDays, caption: Bool = true, words: PainelStripWords? = nil) {
         self.days = days
         self.showsCaption = caption
+        self.words = words
     }
 
     public var body: some View {
@@ -315,13 +319,15 @@ public struct PainelUptimeStrip: View {
                 HStack {
                     if let hovered {
                         let back = days.days.count - 1 - hovered
-                        Text(back == 0 ? strings.today : back == 1 ? strings.yesterday : strings.daysAgo(back))
+                        Text(words.map { $0.ago(back) } ?? (back == 0 ? strings.today : back == 1 ? strings.yesterday : strings.daysAgo(back)))
                             + Text(" · " + label(days.days[hovered]))
+                    } else if let words {
+                        Text(words.span)
                     } else {
                         Text(days.known < days.days.count ? "\(strings.lastDays) \(days.known) \(strings.days)" : "\(days.days.count) \(strings.days)")
                     }
                     Spacer()
-                    Text("\(days.bad) \(days.bad == 1 ? strings.day : strings.days) \(strings.withIncident)")
+                    Text(words.map { $0.incidents(days.bad) } ?? "\(days.bad) \(days.bad == 1 ? strings.day : strings.days) \(strings.withIncident)")
                 }
                 .font(theme.captionFont(u)).foregroundStyle(theme.colors.muted).lineLimit(1)
             }
@@ -355,6 +361,20 @@ public struct PainelUptimeStrip: View {
     }
 }
 
+/// What an uptime strip writes when a tick is not a day: the hovered tick's
+/// age (0 is the newest), the whole span, and the count of bad ticks.
+public struct PainelStripWords: Sendable {
+    public var ago: @Sendable (Int) -> String
+    public var span: String
+    public var incidents: @Sendable (Int) -> String
+
+    public init(ago: @escaping @Sendable (Int) -> String, span: String, incidents: @escaping @Sendable (Int) -> String) {
+        self.ago = ago
+        self.span = span
+        self.incidents = incidents
+    }
+}
+
 /// A provider's status page in a card: name and overall status, the 90-day
 /// strip, its components (problems first), the open incident if any, and the
 /// source as a footnote (with a stale warning when it stopped updating).
@@ -373,8 +393,13 @@ public struct PainelProviderCard: View {
     var stale: String?
 
     /// `days` nil means the source has not answered: the card says so instead of showing history.
+    var words: PainelStripWords?
+
+    /// `words` names the strip's ticks when they are not days.
     public init(name: String, icon: String, status: PainelStatus, statusText: String? = nil, days: PainelUptimeDays?,
-                components: [PainelComponent] = [], incident: PainelEvent? = nil, source: String, stale: String? = nil) {
+                components: [PainelComponent] = [], incident: PainelEvent? = nil, source: String, stale: String? = nil,
+                words: PainelStripWords? = nil) {
+        self.words = words
         self.name = name
         self.icon = icon
         self.status = status
@@ -404,7 +429,7 @@ public struct PainelProviderCard: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             if let days {
-                PainelUptimeStrip(days)
+                PainelUptimeStrip(days, words: words)
                 VStack(spacing: 0) {
                     ForEach(PainelComponent.ordered(components)) { c in
                         ComponentRow(c: c).frame(height: u * 1.55)

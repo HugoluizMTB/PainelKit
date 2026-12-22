@@ -50,4 +50,32 @@ final class ControlTests: XCTestCase {
         XCTAssertEqual(PainelUptimeRow.status(99.4, target: 99.9), .warn)
         XCTAssertEqual(PainelUptimeRow.status(97.8, target: 99.9), .crit)
     }
+
+    func testAChipGridLimitKeepsProblemsFirstAndCountsTheRest() {
+        let chips = [PainelChip("a"), PainelChip("b", status: .crit), PainelChip("c"), PainelChip("d", status: .warn), PainelChip("e")]
+        let (kept, rest) = PainelChipGrid.kept(chips, sort: true, limit: 3)
+        XCTAssertEqual(kept.map(\.name), ["b", "d"])
+        XCTAssertEqual(rest, 3)
+        XCTAssertEqual(PainelChipGrid.kept(chips, sort: false, limit: nil).rest, 0)
+        XCTAssertEqual(PainelChipGrid.kept(chips, sort: false, limit: 5).chips.count, 5)
+    }
+
+    func testALogLineIsReadForItsTimeSourceAndLevel() {
+        let line = PainelLogLine.parse("2026-03-01T10:42:07Z [api] WARN slow answer from 203.0.113.4", id: 7)
+        XCTAssertEqual(line.time, "10:42:07")
+        XCTAssertEqual(line.source, "api")
+        XCTAssertEqual(line.level, .warn)
+        XCTAssertEqual(line.message, "2026-03-01T10:42:07Z [api] WARN slow answer from 203.0.113.4")
+        let plain = PainelLogLine.parse("listening on port 8080", id: 1)
+        XCTAssertEqual(plain.level, PainelLogLine.Level.none)
+        XCTAssertEqual(plain.time, "")
+        XCTAssertEqual(PainelLogLine.Level.named(in: "panic: out of memory"), .error)
+    }
+
+    func testStripWordsNameTicksThatAreNotDays() {
+        let words = PainelStripWords(ago: { "\($0)h ago" }, span: "24h", incidents: { "\($0) bad hours" })
+        XCTAssertEqual(words.ago(3), "3h ago")
+        XCTAssertEqual(words.incidents(2), "2 bad hours")
+        XCTAssertEqual(words.span, "24h")
+    }
 }

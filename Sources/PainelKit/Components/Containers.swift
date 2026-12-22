@@ -126,12 +126,15 @@ public struct PainelBigValue: View {
     var unit: String
     var size: CGFloat
     var color: Color?
+    var minimumScale: CGFloat
 
-    public init(_ value: String, unit: String = "", size: CGFloat = 2.6, color: Color? = nil) {
+    /// `minimumScale` is how far a long number may shrink to stay on one line.
+    public init(_ value: String, unit: String = "", size: CGFloat = 2.6, color: Color? = nil, minimumScale: CGFloat = 0.6) {
         self.value = value
         self.unit = unit
         self.size = size
         self.color = color
+        self.minimumScale = minimumScale
     }
 
     public var body: some View {
@@ -141,7 +144,7 @@ public struct PainelBigValue: View {
                 .foregroundStyle(color ?? theme.colors.strong)
                 .contentTransition(.numericText())
                 .settles(value)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(minimumScale)
                 .lineLimit(1)
             if !unit.isEmpty {
                 Text(unit).font(theme.font(u, max(0.92, size * 0.36))).foregroundStyle(theme.colors.muted).lineLimit(1)

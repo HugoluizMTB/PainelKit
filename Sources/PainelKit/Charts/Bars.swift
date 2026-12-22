@@ -164,8 +164,15 @@ public struct PainelHeatmap: View {
     @State private var active: (row: Int, column: Int)?
     @Entrance private var progress
 
+    var square = true
+    var legend = true
+
+    /// `square` false stretches the cells to fill the space given, so a long
+    /// year or a short card fits; `legend` false drops the less/more scale.
     public init(columns: [String], rows: [Row], color: Color? = nil, levels: Int = 5, gap: CGFloat = 4,
-                less: String? = nil, more: String? = nil) {
+                less: String? = nil, more: String? = nil, square: Bool = true, legend: Bool = true) {
+        self.square = square
+        self.legend = legend
         self.columns = columns
         self.rows = rows
         self.color = color
@@ -187,28 +194,33 @@ public struct PainelHeatmap: View {
         let all = rows.flatMap(\.values)
         let low = all.min() ?? 0
         let high = all.max() ?? 1
-    VStack(alignment: .leading, spacing: gap) {
-            HStack(spacing: gap) {
-                Color.clear.frame(width: 34, height: 1)
+    VStack(alignment: .leading, spacing: square ? gap : gap / 2) {
+            if columns.contains(where: { !$0.isEmpty }) {
+            HStack(spacing: square ? gap : gap / 2) {
+                if square || rows.contains(where: { !$0.label.isEmpty }) { Color.clear.frame(width: 34, height: 1) }
                 ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
                     Text(column).font(theme.chartLabel(u, 9.5, strong: active?.column == index))
-                        .foregroundStyle(theme.colors.faint).frame(maxWidth: 26).frame(maxWidth: .infinity)
+                        .foregroundStyle(theme.colors.faint).lineLimit(1).minimumScaleFactor(0.5)
+                        .frame(maxWidth: square ? 26 : .infinity).frame(maxWidth: .infinity)
                 }
             }
+            }
             ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
-                HStack(spacing: gap) {
-                    Text(row.label).font(theme.chartLabel(u, 10)).foregroundStyle(theme.colors.muted)
-                        .lineLimit(1).frame(width: 34, alignment: .leading)
+                HStack(spacing: square ? gap : gap / 2) {
+                    if square || rows.contains(where: { !$0.label.isEmpty }) {
+                        Text(row.label).font(theme.chartLabel(u, 10)).foregroundStyle(theme.colors.muted)
+                            .lineLimit(1).frame(width: 34, alignment: .leading)
+                    }
                     ForEach(Array(row.values.enumerated()), id: \.offset) { column, value in
                         let on = active?.row == rowIndex && active?.column == column
                         let delay = Swift.min(0.6, Double(rowIndex + column) * 0.022)
                         let local = Swift.min(1, Swift.max(0, (progress - delay) / (1 - delay)))
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: square ? 4 : 2, style: .continuous)
                             .fill((color ?? theme.colors.accent).opacity( alpha(Self.level(value, low: low, high: high, levels: levels))))
-                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .overlay(RoundedRectangle(cornerRadius: square ? 4 : 2, style: .continuous)
                                 .strokeBorder(on ? theme.colors.strong : .clear, lineWidth: 1.5))
-                            .aspectRatio(1, contentMode: .fit)
-                            .frame(maxWidth: 26)
+                            .aspectRatio(square ? 1 : nil, contentMode: .fit)
+                            .frame(maxWidth: square ? 26 : .infinity, maxHeight: square ? nil : .infinity)
                             .frame(maxWidth: .infinity)
                             .scaleEffect(local)
                             .opacity(local)
@@ -218,7 +230,9 @@ public struct PainelHeatmap: View {
                             }
                     }
                 }
+                .frame(maxHeight: square ? nil : .infinity)
             }
+            if legend {
             HStack(spacing: 6) {
                 Spacer()
                 Text(less ?? strings.less).font(theme.chartLabel(u, 10)).foregroundStyle(theme.colors.faint)
@@ -229,6 +243,7 @@ public struct PainelHeatmap: View {
                 Text(more ?? strings.more).font(theme.chartLabel(u, 10)).foregroundStyle(theme.colors.faint)
             }
             .padding(.top, 4)
+            }
         }
         .enterProgress($progress, key: rows.count, duration: 0.9)
         .accessibilityElement(children: .ignore)

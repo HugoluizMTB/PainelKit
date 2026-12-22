@@ -52,7 +52,7 @@ In `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/HugoluizMTB/PainelKit.git", from: "0.1.0")
+    .package(url: "https://github.com/HugoluizMTB/PainelKit.git", from: "0.2.0")
 ],
 targets: [
     .target(name: "YourApp", dependencies: ["PainelKit"])
@@ -154,10 +154,10 @@ Screenshots per section, dark and light:
 | `PainelDeltaCard` | Metric card with a change line ("0.21 (29.2%) in 59m") coloured by whether up is good, and a sparkline along the bottom. |
 | `PainelRangeTrend` | Area trend with a range selector (for example 1h / 24h / 7d), current value, and max/min on the right edge. |
 | `PainelSegmented` | Small segmented control drawn in SwiftUI. |
-| `PainelChipGrid` | Counts per status, then a grid of status chips (one to three columns by width). |
-| `PainelLogViewer` | Monospaced log lines (source, time, level, message) with a filter, highlighted matches and tinted ERROR/WARN badges. |
+| `PainelChipGrid` | Counts per status, then a grid of status chips (one to three columns by width); `limit` ends with a "+N" chip, `counts: false` drops the counts. |
+| `PainelLogViewer` | Monospaced log lines (source, time, level, message) with a filter, highlighted matches and tinted ERROR/WARN badges. `PainelLogLine.parse` reads a raw line; `filterable: false`, `summary` and `marks` show lines another filter already picked. |
 | `PainelActionTile` | Large button with idle, running, done and failed states. |
-| `PainelToggleTile`, `PainelSwitch` | On/off tile with a status dot, and the switch it uses. |
+| `PainelToggleTile`, `PainelSwitch` | On/off tile with a status dot, and the switch it uses; `PainelSwitch(state: nil)` draws a state not known yet. |
 | `PainelUptimeRow` | Uptime percentage next to an inline day strip. |
 
 ### Status and tables ([dark](docs/images/status-dark.png), [light](docs/images/status-light.png))
@@ -167,7 +167,7 @@ Screenshots per section, dark and light:
 | `PainelStatusHeader` | Overall status line with title, subtitle, legend and clock; wraps on narrow widths. |
 | `PainelSparkTable` | Dense table of monitored things with sparkline, value columns and status; drops columns when narrow. |
 | `PainelStatusSpark` | Status sparkline where failed samples show as dots. |
-| `PainelUptimeStrip` | 90-day strip of day states with hover detail. |
+| `PainelUptimeStrip` | 90-day strip of day states with hover detail; `PainelStripWords` names ticks that are not days. |
 | `PainelProviderCard` | Third-party status page in a card: strip, components, open incident, source. |
 | `PainelEventList`, `PainelStatusLine` | Status event rows with icon, text and trailing time. |
 | `PainelPipelineList` | CI runs: failed, running and passed. |
@@ -187,7 +187,7 @@ Screenshots per section, dark and light:
 | `PainelHatchedBand` | Min/max band with hatching and a pinned value. |
 | `PainelBrush` | Overview chart with a draggable range selection. |
 | `PainelHBars` | Horizontal bars, as tracks or a staircase. |
-| `PainelHeatmap` | Grid heatmap with a less/more legend. |
+| `PainelHeatmap` | Grid heatmap with a less/more legend; `square: false` stretches the cells to the frame. |
 | `PainelRing`, `PainelMeter`, `PainelSparkline` | Small marks for inline use. |
 | `PainelLegend` | Clickable legend that can drive chart selection. |
 
