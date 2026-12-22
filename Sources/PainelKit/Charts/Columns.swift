@@ -57,7 +57,10 @@ public struct PainelColumns: View {
     var ticks: Bool
     var thickness: CGFloat
     var radius: CGFloat
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     @Themed private var theme
     @Environment(\.painelUnit) private var u
     @State private var pick: PainelPick
@@ -66,7 +69,7 @@ public struct PainelColumns: View {
     public init(labels: [String], series: [PainelSeries], mode: Mode = .grouped, ranges: [ClosedRange<Double>] = [],
                 height: CGFloat = 160, track: Bool = false, paint: Paint = .series, emphasis: Emphasis? = nil,
                 reference: Reference? = nil, axis: Bool = true, every: Int = 1, ticks: Bool = false, thickness: CGFloat = 0.56,
-                radius: CGFloat = 6, format: @escaping (Double) -> String = PainelFormat.compact,
+                radius: CGFloat = 6, format: ((Double) -> String)? = nil,
                 selection: Binding<Int?>? = nil) {
         self.labels = labels
         self.series = series
@@ -82,7 +85,7 @@ public struct PainelColumns: View {
         self.ticks = ticks
         self.thickness = thickness
         self.radius = radius
-        self.format = format
+        self.customFormat = format
         _pick = State(initialValue: PainelPick(external: selection))
     }
 

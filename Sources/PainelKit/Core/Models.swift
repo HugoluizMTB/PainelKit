@@ -139,10 +139,10 @@ public struct PainelShare: Identifiable, Sendable, Equatable {
     public var text: String
     public var color: Color?
 
-    public init(_ name: String, value: Double, text: String? = nil, color: Color? = nil) {
+    public init(_ name: String, value: Double, text: String? = nil, color: Color? = nil, locale: Locale = PainelFormat.brazil) {
         self.name = name
         self.value = value
-        self.text = text ?? PainelFormat.compact(value)
+        self.text = text ?? PainelFormat.compact(value, locale: locale)
         self.color = color
     }
 

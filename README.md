@@ -41,7 +41,7 @@ The full gallery is in [docs/images/gallery-dark.png](docs/images/gallery-dark.p
 
 ## Requirements
 
-- macOS 15 or later
+- macOS 14 or later (on macOS 14 the spinning glyph of a running action or pipeline stays still)
 - Swift 6 (Xcode 16 or later)
 
 ## Installation
@@ -103,7 +103,8 @@ This exact code is compiled and rendered by the test suite (`Tests/PainelKitTest
 
 Numbers are formatted by the caller: the widgets display the strings you pass. `PainelFormat` has helpers
 (`compact`, `decimal`, `percent`, `ms`, `clock`) that default to Brazilian Portuguese formatting (decimal comma);
-pass a `Locale` where your app needs another one.
+pass a `Locale` where your app needs another one. The numbers a widget writes on its own (axis ticks, scale ends,
+hover tags, accessibility values) use `.painelLocale(_:)`, or the `format:` closure the chart takes.
 
 ## Components
 
@@ -212,8 +213,16 @@ theme.colors.accent = Color(hex: 0x34D399)
 theme.colors.palette[0] = theme.colors.accent
 ```
 
-Built-in words (status names, "days", "failed" and so on) come from `PainelStrings`. Portuguese is the default;
-use `.painelStrings(.english)` or build your own `PainelStrings` value.
+Built-in words (status names, "days", "failed", the log viewer's line count and filter, "max"/"min" on a range
+trend, on/off, "today"/"yesterday" on an uptime strip and so on) come from `PainelStrings`. Portuguese is the
+default; use `.painelStrings(.english)` or build your own `PainelStrings` value. Numbers the widgets write on their
+own follow `.painelLocale(_:)` (pt_BR by default):
+
+```swift
+SomeDashboard()
+    .painelStrings(.english)
+    .painelLocale(Locale(identifier: "en_US_POSIX"))   // 2048, 1.5 instead of 2.048, 1,5
+```
 
 ## Layout and responsiveness
 

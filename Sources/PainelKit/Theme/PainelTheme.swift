@@ -230,6 +230,21 @@ public struct PainelStrings: Sendable {
     public var failed = "falhou"
     public var ofGoal = "da meta"
     public var checkedAgo: @Sendable (Int) -> String = { "verificado há \($0) s" }
+    public var maximum = "máx"
+    public var minimum = "mín"
+    public var latest = "último"
+    public var filter = "Filtrar"
+    /// The log viewer's count: lines shown, then all lines.
+    public var linesShown: @Sendable (Int, Int) -> String = { "\($0) de \($1) linhas" }
+    public var on = "Ligado"
+    public var off = "Desligado"
+    public var today = "hoje"
+    public var yesterday = "ontem"
+    public var daysAgo: @Sendable (Int) -> String = { "há \($0) dias" }
+    public var nothingYet = "Nada ainda."
+    /// Joins a change to its window: "0,21 (29,2%) em 59m".
+    public var during = "em"
+    public var now = "agora"
 
     public init() {}
 
@@ -241,6 +256,11 @@ public struct PainelStrings: Sendable {
         s.less = "Less"; s.more = "More"; s.days = "days"; s.day = "day"; s.withIncident = "with incidents"
         s.lastDays = "last"; s.source = "source"; s.failed = "failed"; s.ofGoal = "of goal"
         s.checkedAgo = { "checked \($0) s ago" }
+        s.maximum = "max"; s.minimum = "min"; s.latest = "last"; s.filter = "Filter"
+        s.linesShown = { "\($0) of \($1) lines" }
+        s.on = "On"; s.off = "Off"; s.today = "today"; s.yesterday = "yesterday"
+        s.daysAgo = { $0 == 1 ? "1 day ago" : "\($0) days ago" }
+        s.nothingYet = "Nothing yet."; s.during = "in"; s.now = "now"
         return s
     }()
 }
@@ -251,6 +271,7 @@ private struct ThemeKey: EnvironmentKey { static let defaultValue: PainelTheme? 
 private struct UnitKey: EnvironmentKey { static let defaultValue: CGFloat = 14 }
 private struct StringsKey: EnvironmentKey { static let defaultValue = PainelStrings.portuguese }
 private struct StillKey: EnvironmentKey { static let defaultValue = false }
+private struct LocaleKey: EnvironmentKey { static let defaultValue = PainelFormat.brazil }
 
 extension EnvironmentValues {
     /// A theme set by the host; without one, widgets follow the colour scheme.
@@ -267,6 +288,11 @@ extension EnvironmentValues {
         get { self[StringsKey.self] }
         set { self[StringsKey.self] = newValue }
     }
+    /// The locale numbers are written in when the caller passes no format. Brazilian Portuguese by default.
+    public var painelLocale: Locale {
+        get { self[LocaleKey.self] }
+        set { self[LocaleKey.self] = newValue }
+    }
     /// Draws every widget in its final state with no motion (offscreen snapshots, tests).
     public var painelStill: Bool {
         get { self[StillKey.self] }
@@ -279,6 +305,7 @@ extension View {
     public func painelUnit(_ u: CGFloat) -> some View { environment(\.painelUnit, u) }
     public func painelStrings(_ strings: PainelStrings) -> some View { environment(\.painelStrings, strings) }
     public func painelStill(_ still: Bool = true) -> some View { environment(\.painelStill, still) }
+    public func painelLocale(_ locale: Locale) -> some View { environment(\.painelLocale, locale) }
 }
 
 /// Reads the theme the way every widget does: the host's, else the one for the colour scheme.

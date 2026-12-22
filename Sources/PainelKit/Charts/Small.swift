@@ -136,6 +136,7 @@ public struct PainelMeter: View {
 
 /// A small line of recent values with a fading area under it.
 public struct PainelSparkline: View {
+    @Environment(\.painelLocale) private var locale
     var values: [Double]
     var color: Color?
     var max: Double?
@@ -163,7 +164,7 @@ public struct PainelSparkline: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(values.map { PainelFormat.compact($0) }.joined(separator: ", "))
+        .accessibilityLabel(values.map { PainelFormat.compact($0, locale: locale) }.joined(separator: ", "))
     }
 
     private func points(in size: CGSize) -> [CGPoint] {

@@ -315,7 +315,7 @@ public struct PainelUptimeStrip: View {
                 HStack {
                     if let hovered {
                         let back = days.days.count - 1 - hovered
-                        Text(back == 0 ? "hoje" : back == 1 ? "ontem" : "há \(back) \(strings.days)")
+                        Text(back == 0 ? strings.today : back == 1 ? strings.yesterday : strings.daysAgo(back))
                             + Text(" · " + label(days.days[hovered]))
                     } else {
                         Text(days.known < days.days.count ? "\(strings.lastDays) \(days.known) \(strings.days)" : "\(days.days.count) \(strings.days)")
@@ -494,7 +494,7 @@ public struct PainelStatusLine: View {
         HStack(spacing: u * 0.5) {
             PainelIcon(icon ?? status.icon, size: 1.0, color: status.color(theme))
                 .fontWeight(status.weight)
-                .symbolEffect(.rotate, options: .repeat(.continuous), isActive: spins)
+                .painelSpinning(spins)
             text.foregroundStyle(theme.colors.text).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(trailing).font(theme.captionFont(u)).foregroundStyle(trailingColor ?? theme.colors.muted).lineLimit(1)
@@ -510,15 +510,18 @@ public struct PainelStatusLine: View {
 
 /// Events of the last hours, problems first. Shows `empty` when there are none.
 public struct PainelEventList: View {
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     var events: [PainelEvent]
-    var empty: String
+    var customEmpty: String?
+    private var empty: String { customEmpty ?? strings.nothingYet }
     var limit: Int?
     var sort: Bool
 
-    public init(_ events: [PainelEvent], empty: String = "Nada ainda.", limit: Int? = nil, sort: Bool = true) {
+    /// `empty` nil uses `PainelStrings.nothingYet`.
+    public init(_ events: [PainelEvent], empty: String? = nil, limit: Int? = nil, sort: Bool = true) {
         self.events = events
-        self.empty = empty
+        self.customEmpty = empty
         self.limit = limit
         self.sort = sort
     }

@@ -48,9 +48,9 @@ public struct PainelDelta: Sendable, Equatable {
     }
 
     /// "0,21 (29,2%) em 59m", without sign: the arrow says the direction.
-    public func text(connector: String = "em") -> String {
-        var s = PainelFormat.decimal(abs(change), digits)
-        if let percent { s += " (" + PainelFormat.decimal(abs(percent), 1) + "%)" }
+    public func text(connector: String = "em", locale: Locale = PainelFormat.brazil) -> String {
+        var s = PainelFormat.decimal(abs(change), digits, locale: locale)
+        if let percent { s += " (" + PainelFormat.decimal(abs(percent), 1, locale: locale) + "%)" }
         if !window.isEmpty { s += " \(connector) \(window)" }
         return s
     }
@@ -60,6 +60,8 @@ public struct PainelDelta: Sendable, Equatable {
 /// along the bottom of the card.
 public struct PainelDeltaCard: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
+    @Environment(\.painelLocale) private var locale
     @Themed private var theme
     var icon: String
     var title: String
@@ -92,7 +94,7 @@ public struct PainelDeltaCard: View {
             PainelBigValue(value, unit: unit, color: status.isProblem ? status.color(theme) : nil)
             HStack(spacing: u * 0.3) {
                 Image(systemName: delta.icon).font(.system(size: u * 0.8, weight: .semibold))
-                Text(delta.text())
+                Text(delta.text(connector: strings.during, locale: locale))
             }
             .font(theme.number(u, 0.92, .medium))
             .foregroundStyle(tone)
@@ -174,6 +176,7 @@ public struct PainelSegmented: View {
 /// right and the range's max and min against the right edge of the plot.
 public struct PainelRangeTrend: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     @State private var picked: Int
     var ranges: [PainelRange]
@@ -181,18 +184,21 @@ public struct PainelRangeTrend: View {
     var unit: String
     var color: Color?
     var label: String
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
 
     /// Pass `selection` to drive the range from outside; otherwise it starts at `initial`.
     public init(_ ranges: [PainelRange], selection: Binding<Int>? = nil, initial: Int = 0, unit: String = "",
-                color: Color? = nil, label: String = "", format: @escaping (Double) -> String = PainelFormat.compact) {
+                color: Color? = nil, label: String = "", format: ((Double) -> String)? = nil) {
         self.ranges = ranges
         self.selection = selection
         self._picked = State(initialValue: initial)
         self.unit = unit
         self.color = color
         self.label = label
-        self.format = format
+        self.customFormat = format
     }
 
     public var body: some View {
@@ -215,9 +221,9 @@ public struct PainelRangeTrend: View {
                         .chartXScale(range: .plotDimension(endPadding: u))
                         .id(r.id)
                     VStack(alignment: .leading) {
-                        edge("máx", r.maximum)
+                        edge(strings.maximum, r.maximum)
                         Spacer()
-                        edge("mín", r.minimum)
+                        edge(strings.minimum, r.minimum)
                     }
                     .padding(.bottom, u * 1.6)
                     .frame(width: u * 3.6, alignment: .leading)
@@ -388,18 +394,21 @@ public struct PainelLogLine: Identifiable, Sendable {
 /// tinted badges. Scrolls inside its frame.
 public struct PainelLogViewer: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Environment(\.painelStill) private var still
     @Themed private var theme
     @State private var ownQuery: String
     var lines: [PainelLogLine]
     var query: Binding<String>?
-    var placeholder: String
+    var customPlaceholder: String?
+    private var placeholder: String { customPlaceholder ?? strings.filter }
 
-    public init(_ lines: [PainelLogLine], query: Binding<String>? = nil, initialQuery: String = "", placeholder: String = "Filtrar") {
+    /// `placeholder` nil uses `PainelStrings.filter`.
+    public init(_ lines: [PainelLogLine], query: Binding<String>? = nil, initialQuery: String = "", placeholder: String? = nil) {
         self.lines = lines
         self.query = query
         self._ownQuery = State(initialValue: initialQuery)
-        self.placeholder = placeholder
+        self.customPlaceholder = placeholder
     }
 
     public var body: some View {
@@ -415,7 +424,7 @@ public struct PainelLogViewer: View {
                     TextField(placeholder, text: binding).textFieldStyle(.plain)
                 }
                 Spacer(minLength: u * 0.5)
-                Text("\(shown.count) de \(lines.count) linhas").foregroundStyle(theme.colors.muted)
+                Text(strings.linesShown(shown.count, lines.count)).foregroundStyle(theme.colors.muted)
                     .contentTransition(.numericText())
             }
             .font(theme.font(u, 0.92))
@@ -524,7 +533,7 @@ public struct PainelActionTile: View {
                 Image(systemName: glyph)
                     .font(.system(size: u * 1.5, weight: .regular))
                     .foregroundStyle(tint)
-                    .symbolEffect(.rotate, options: .repeat(.continuous), isActive: s == .running && !reduce && !still)
+                    .painelSpinning(s == .running && !reduce && !still)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(height: u * 1.9, alignment: .leading)
                 Spacer(minLength: u * 0.4)
@@ -567,18 +576,22 @@ struct TileButtonStyle: ButtonStyle {
 /// An on/off tile: icon, title, an on/off subtitle, a switch and a small status dot.
 public struct PainelToggleTile: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     var icon: String
     var title: String
-    var onText: String
-    var offText: String
+    var customOn: String?
+    var customOff: String?
+    private var onText: String { customOn ?? strings.on }
+    private var offText: String { customOff ?? strings.off }
     @Binding var isOn: Bool
 
-    public init(icon: String, title: String, onText: String = "Ligado", offText: String = "Desligado", isOn: Binding<Bool>) {
+    /// `onText` and `offText` nil use `PainelStrings.on` and `.off`.
+    public init(icon: String, title: String, onText: String? = nil, offText: String? = nil, isOn: Binding<Bool>) {
         self.icon = icon
         self.title = title
-        self.onText = onText
-        self.offText = offText
+        self.customOn = onText
+        self.customOff = offText
         self._isOn = isOn
     }
 
@@ -608,6 +621,7 @@ public struct PainelToggleTile: View {
 /// A switch drawn in SwiftUI: accent track when on, knob slides with a spring.
 public struct PainelSwitch: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     @Binding var isOn: Bool
     var label: String
@@ -629,7 +643,7 @@ public struct PainelSwitch: View {
             .onTapGesture { withAnimation(theme.motion.spring) { isOn.toggle() } }
             .accessibilityElement()
             .accessibilityLabel(label)
-            .accessibilityValue(isOn ? "ligado" : "desligado")
+            .accessibilityValue(isOn ? strings.on : strings.off)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { isOn.toggle() }
     }
@@ -640,6 +654,7 @@ public struct PainelSwitch: View {
 /// Compact uptime: name and big percentage on the left, the day strip inline.
 public struct PainelUptimeRow: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelLocale) private var locale
     @Themed private var theme
     var name: String?
     var percent: Double
@@ -665,7 +680,7 @@ public struct PainelUptimeRow: View {
                 if let name {
                     Text(name).font(theme.captionFont(u)).foregroundStyle(theme.colors.muted).lineLimit(1)
                 }
-                PainelBigValue(PainelFormat.decimal(percent, percent >= 99.995 ? 0 : 2), unit: "%", size: 1.6,
+                PainelBigValue(PainelFormat.decimal(percent, percent >= 99.995 ? 0 : 2, locale: locale), unit: "%", size: 1.6,
                                color: s.isProblem ? s.color(theme) : nil)
             }
             .frame(width: u * 7.2, alignment: .leading)

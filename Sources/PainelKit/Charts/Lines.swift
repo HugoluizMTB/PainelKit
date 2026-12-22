@@ -20,7 +20,10 @@ public struct PainelLines: View {
     var fixedDomain: ClosedRange<Double>?
     var lineWidth: CGFloat
     var bubble: Bool
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     var label: String
     @Themed private var theme
     @Environment(\.painelUnit) private var u
@@ -31,7 +34,7 @@ public struct PainelLines: View {
                 area: Area = .none, glow: Bool = false, gradient: (Color, Color)? = nil, dots: Bool = false,
                 ticks: Bool = false, axis: Bool = true, every: Int = 1, zero: Bool = false,
                 domain: ClosedRange<Double>? = nil, lineWidth: CGFloat = 2, bubble: Bool = true,
-                format: @escaping (Double) -> String = PainelFormat.compact, selection: Binding<Int?>? = nil,
+                format: ((Double) -> String)? = nil, selection: Binding<Int?>? = nil,
                 label: String = "") {
         self.label = label
         self.labels = labels
@@ -49,7 +52,7 @@ public struct PainelLines: View {
         self.fixedDomain = domain
         self.lineWidth = lineWidth
         self.bubble = bubble
-        self.format = format
+        self.customFormat = format
         _pick = State(initialValue: PainelPick(external: selection))
     }
 
@@ -181,7 +184,10 @@ public struct PainelCurve: View {
     var xUnit: String
     var yUnit: String
     var dots: Bool
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     @Themed private var theme
     @Environment(\.painelUnit) private var u
     @State private var active: Int?
@@ -189,7 +195,7 @@ public struct PainelCurve: View {
 
     public init(_ points: [CGPoint], height: CGFloat = 200, thick: Bool = false, from: Color? = nil, to: Color? = nil,
                 xUnit: String = "", yUnit: String = "", dots: Bool? = nil,
-                format: @escaping (Double) -> String = PainelFormat.compact) {
+                format: ((Double) -> String)? = nil) {
         self.points = points
         self.height = height
         self.thick = thick
@@ -198,7 +204,7 @@ public struct PainelCurve: View {
         self.xUnit = xUnit
         self.yUnit = yUnit
         self.dots = dots ?? !thick
-        self.format = format
+        self.customFormat = format
     }
 
     public var body: some View {

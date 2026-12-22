@@ -26,7 +26,10 @@ public struct PainelHBars: View {
     var color: Color?
     var showsValues: Bool
     var showsLabels: Bool
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     @Themed private var theme
     @Environment(\.painelUnit) private var u
     @State private var pick: PainelPick
@@ -34,7 +37,7 @@ public struct PainelHBars: View {
 
     public init(_ rows: [PainelBarRow], variant: Variant = .track, max: Double? = nil, gradient: (Color, Color)? = nil,
                 color: Color? = nil, values: Bool = true, labels: Bool = true,
-                format: @escaping (Double) -> String = PainelFormat.compact, selection: Binding<Int?>? = nil) {
+                format: ((Double) -> String)? = nil, selection: Binding<Int?>? = nil) {
         self.rows = rows
         self.variant = variant
         self.max = max
@@ -42,7 +45,7 @@ public struct PainelHBars: View {
         self.color = color
         self.showsValues = values
         self.showsLabels = labels
-        self.format = format
+        self.customFormat = format
         _pick = State(initialValue: PainelPick(external: selection))
     }
 
@@ -136,6 +139,7 @@ public struct PainelHBars: View {
 
 /// A grid of days or hours shaded by value in a few steps, with a key.
 public struct PainelHeatmap: View {
+    @Environment(\.painelLocale) private var locale
     public struct Row: Identifiable, Sendable {
         public var id: String { label }
         public var label: String
@@ -208,7 +212,7 @@ public struct PainelHeatmap: View {
                             .frame(maxWidth: .infinity)
                             .scaleEffect(local)
                             .opacity(local)
-                            .help("\(row.label) · \(columns.indices.contains(column) ? columns[column] : "") · \(PainelFormat.compact(value))")
+                            .help("\(row.label) · \(columns.indices.contains(column) ? columns[column] : "") · \(PainelFormat.compact(value, locale: locale))")
                             .onTapGesture {
                                 active = on ? nil : (rowIndex, column)
                             }
@@ -228,7 +232,7 @@ public struct PainelHeatmap: View {
         }
         .enterProgress($progress, key: rows.count, duration: 0.9)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rows.map { "\($0.label): " + $0.values.map { PainelFormat.compact($0) }.joined(separator: ", ") }.joined(separator: "; "))
+        .accessibilityLabel(rows.map { "\($0.label): " + $0.values.map { PainelFormat.compact($0, locale: locale) }.joined(separator: ", ") }.joined(separator: "; "))
     }
 
 }

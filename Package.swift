@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "PainelKit",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "PainelKit", targets: ["PainelKit"]),
         .executable(name: "PainelGallery", targets: ["PainelGallery"])

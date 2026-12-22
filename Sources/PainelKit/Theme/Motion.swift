@@ -108,3 +108,16 @@ func staggered(_ progress: Double, index: Int, step: Double = 0.05, cap: Double 
     let delay = min(cap, Double(index) * step)
     return min(1, max(0, (progress - delay) / (1 - delay)))
 }
+
+extension View {
+    /// Turns an SF Symbol round and round while `active`. The rotate effect is
+    /// macOS 15 and later; on macOS 14 the symbol stays still.
+    @ViewBuilder
+    func painelSpinning(_ active: Bool) -> some View {
+        if #available(macOS 15, *) {
+            symbolEffect(.rotate, options: .repeat(.continuous), isActive: active)
+        } else {
+            self
+        }
+    }
+}

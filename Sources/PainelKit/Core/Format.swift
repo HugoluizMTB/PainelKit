@@ -35,22 +35,22 @@ public enum PainelFormat {
     }
 
     /// Latency: 240 ms, or 1,2 s from a second up.
-    public static func ms(_ value: Double?) -> String {
+    public static func ms(_ value: Double?, locale: Locale = brazil) -> String {
         guard let value else { return "—" }
-        return value >= 1000 ? decimal(value / 1000, 1) + " s" : "\(Int(value.rounded())) ms"
+        return value >= 1000 ? decimal(value / 1000, 1, locale: locale) + " s" : "\(Int(value.rounded())) ms"
     }
 
     /// Percent: 99,92% under 100 with two decimals when close to it, 12% from ten up, 4,1% under.
-    public static func percent(_ value: Double?) -> String {
+    public static func percent(_ value: Double?, locale: Locale = brazil) -> String {
         guard let value else { return "—" }
-        if value >= 99 && value < 100 { return decimal(value, 2) + "%" }
-        return (value >= 10 ? "\(Int(value.rounded()))" : decimal(value, 1)) + "%"
+        if value >= 99 && value < 100 { return decimal(value, 2, locale: locale) + "%" }
+        return (value >= 10 ? "\(Int(value.rounded()))" : decimal(value, 1, locale: locale)) + "%"
     }
 
     /// Relative age: agora, 12 min, 3 h, 2 d.
-    public static func age(_ seconds: TimeInterval) -> String {
+    public static func age(_ seconds: TimeInterval, now: String = "agora") -> String {
         let m = max(0, Int((seconds / 60).rounded()))
-        return m < 1 ? "agora" : m < 60 ? "\(m) min" : m < 1440 ? "\(Int((Double(m) / 60).rounded())) h" : "\(Int((Double(m) / 1440).rounded())) d"
+        return m < 1 ? now : m < 60 ? "\(m) min" : m < 1440 ? "\(Int((Double(m) / 60).rounded())) h" : "\(Int((Double(m) / 1440).rounded())) d"
     }
 
     /// 24-hour clock: 07:45.

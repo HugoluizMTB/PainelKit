@@ -17,6 +17,7 @@ public struct PainelSlice: Identifiable, Sendable {
 /// Shares of a whole as a ring of arcs or a pie. A click picks a slice: the
 /// others dim, and a pie's slice lifts out.
 public struct PainelDonut<Center: View>: View {
+    @Environment(\.painelLocale) private var locale
     public enum Variant: Sendable { case ring, pie }
 
     var slices: [PainelSlice]
@@ -105,7 +106,7 @@ public struct PainelDonut<Center: View>: View {
         }
         .enterProgress($progress, key: slices.count)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(slices.map { "\($0.label) \(PainelFormat.compact($0.value))" }.joined(separator: ", "))
+        .accessibilityLabel(slices.map { "\($0.label) \(PainelFormat.compact($0.value, locale: locale))" }.joined(separator: ", "))
     }
 
     private func index(at point: CGPoint, segments: [Segment], radius: CGFloat) -> Int? {

@@ -3,6 +3,7 @@ import SwiftUI
 /// Layers over labels: stacked areas, a stream centred round zero, or
 /// overlapping areas. Hover scrubs a guide with a dot on each layer.
 public struct PainelStream: View {
+    @Environment(\.painelLocale) private var locale
     var labels: [String]
     var series: [PainelSeries]
     var offset: PainelStackOffset
@@ -103,7 +104,7 @@ public struct PainelStream: View {
         .enterProgress($progress, key: "\(offset)-\(labels.count)", duration: 0.9)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(series.map(\.name).joined(separator: ", "))
-        .accessibilityValue(series.map { "\($0.name): " + $0.values.map { PainelFormat.compact($0) }.joined(separator: ", ") }.joined(separator: "; "))
+        .accessibilityValue(series.map { "\($0.name): " + $0.values.map { PainelFormat.compact($0, locale: locale) }.joined(separator: ", ") }.joined(separator: "; "))
     }
 }
 
@@ -128,19 +129,22 @@ public struct PainelHatchedBand: View {
     var points: [Point]
     var height: CGFloat
     var ticks: [Double]
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     var color: Color?
     @Themed private var theme
     @Environment(\.painelUnit) private var u
     @State private var selected: Int
 
     public init(_ points: [Point], height: CGFloat = 190, ticks: [Double], color: Color? = nil,
-                format: @escaping (Double) -> String = PainelFormat.compact) {
+                format: ((Double) -> String)? = nil) {
         self.points = points
         self.height = height
         self.ticks = ticks
         self.color = color
-        self.format = format
+        self.customFormat = format
         _selected = State(initialValue: max(0, points.count - 4))
     }
 
@@ -244,7 +248,10 @@ public struct PainelBrush: View {
     var values: [Double]
     var color: Color?
     var height: CGFloat
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     var onRange: ((ClosedRange<Int>) -> Void)?
     @Themed private var theme
     @Environment(\.painelUnit) private var u
@@ -252,13 +259,13 @@ public struct PainelBrush: View {
     @State private var anchor: Int?
 
     public init(labels: [String], values: [Double], color: Color? = nil, height: CGFloat = 150,
-                initial: ClosedRange<Int>? = nil, format: @escaping (Double) -> String = PainelFormat.compact,
+                initial: ClosedRange<Int>? = nil, format: ((Double) -> String)? = nil,
                 onRange: ((ClosedRange<Int>) -> Void)? = nil) {
         self.labels = labels
         self.values = values
         self.color = color
         self.height = height
-        self.format = format
+        self.customFormat = format
         self.onRange = onRange
         let count = values.count
         _range = State(initialValue: initial ?? (Int(Double(count) * 0.55)...max(0, count - 1)))

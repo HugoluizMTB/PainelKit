@@ -103,9 +103,9 @@ func scrubMarks(_ p: PainelPoint?, color: Color, text: String, theme: PainelThem
     }
 }
 
-func summary(_ points: [PainelPoint], format: (Double) -> String) -> String {
+func summary(_ points: [PainelPoint], strings: PainelStrings, format: (Double) -> String) -> String {
     guard let lo = points.map(\.v).min(), let hi = points.map(\.v).max(), let last = points.last else { return "" }
-    return "mín \(format(lo)), máx \(format(hi)), último \(format(last.v))"
+    return "\(strings.minimum) \(format(lo)), \(strings.maximum) \(format(hi)), \(strings.latest) \(format(last.v))"
 }
 
 // MARK: - Area trend
@@ -113,6 +113,7 @@ func summary(_ points: [PainelPoint], format: (Double) -> String) -> String {
 /// A value over time as a line over a soft area. Hover scrubs, a click pins.
 public struct PainelAreaTrend: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     @Entrance private var progress
     @State private var hovered: Int?
@@ -124,12 +125,15 @@ public struct PainelAreaTrend: View {
     var axisUnit: Calendar.Component
     var axisEvery: Int
     var label: String
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
 
     /// `domain` nil fits the data (from zero); `color` nil uses the theme accent.
     public init(_ points: [PainelPoint], color: Color? = nil, domain: ClosedRange<Double>? = nil, ticks: [Double]? = nil,
                 axisUnit: Calendar.Component = .hour, axisEvery: Int = 4, label: String = "",
-                format: @escaping (Double) -> String = PainelFormat.compact) {
+                format: ((Double) -> String)? = nil) {
         self.points = points
         self.color = color
         self.domain = domain
@@ -137,7 +141,7 @@ public struct PainelAreaTrend: View {
         self.axisUnit = axisUnit
         self.axisEvery = axisEvery
         self.label = label
-        self.format = format
+        self.customFormat = format
     }
 
     public var body: some View {
@@ -165,7 +169,7 @@ public struct PainelAreaTrend: View {
         .settles(points)
         .enterProgress($progress, key: points.count, duration: 0.9)
         .accessibilityLabel(label)
-        .accessibilityValue(summary(points, format: format))
+        .accessibilityValue(summary(points, strings: strings, format: format))
     }
 }
 
@@ -179,6 +183,7 @@ public struct PainelBarSeries: View {
     public enum Baseline: Sendable { case zero, belowMin }
 
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelStrings) private var strings
     @Themed private var theme
     @Entrance private var progress
     @State private var hovered: Int?
@@ -191,12 +196,15 @@ public struct PainelBarSeries: View {
     var axisUnit: Calendar.Component
     var axisEvery: Int
     var label: String
-    var format: (Double) -> String
+    var customFormat: ((Double) -> String)?
+    @Environment(\.painelLocale) private var locale
+    /// The caller's format, else a compact number in the host's locale.
+    var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
     var tone: ((Double) -> PainelStatus)?
 
     public init(_ points: [PainelPoint], color: Color? = nil, baseline: Baseline = .zero, domain: ClosedRange<Double>? = nil,
                 binned: Calendar.Component? = nil, axisUnit: Calendar.Component = .hour, axisEvery: Int = 4,
-                label: String = "", format: @escaping (Double) -> String = PainelFormat.compact,
+                label: String = "", format: ((Double) -> String)? = nil,
                 tone: ((Double) -> PainelStatus)? = nil) {
         self.points = points
         self.color = color
@@ -206,7 +214,7 @@ public struct PainelBarSeries: View {
         self.axisUnit = axisUnit
         self.axisEvery = axisEvery
         self.label = label
-        self.format = format
+        self.customFormat = format
         self.tone = tone
     }
 
@@ -261,7 +269,7 @@ public struct PainelBarSeries: View {
         .settles(points)
         .enterProgress($progress, key: points.count, duration: 0.9)
         .accessibilityLabel(label)
-        .accessibilityValue(summary(points, format: format))
+        .accessibilityValue(summary(points, strings: strings, format: format))
     }
 }
 
@@ -460,6 +468,7 @@ public struct PainelTimelineStrip: View {
 /// value. Optional status word and note under it.
 public struct PainelArcGauge: View {
     @Environment(\.painelUnit) private var u
+    @Environment(\.painelLocale) private var locale
     @Themed private var theme
     var value: Double
     var scale: ClosedRange<Double>
@@ -469,9 +478,13 @@ public struct PainelArcGauge: View {
     var statusColor: Color?
     var note: String?
     var label: String
+    var customFormat: ((Double) -> String)?
+    /// The caller's format for the scale ends, else a compact number in the host's locale.
+    private var format: (Double) -> String { customFormat ?? { [locale] in PainelFormat.compact($0, locale: locale) } }
 
     public init(value: Double, scale: ClosedRange<Double> = 0...100, zones: [PainelGaugeZone] = [], color: Color? = nil,
-                status: String? = nil, statusColor: Color? = nil, note: String? = nil, label: String = "") {
+                status: String? = nil, statusColor: Color? = nil, note: String? = nil, label: String = "",
+                format: ((Double) -> String)? = nil) {
         self.value = value
         self.scale = scale
         self.zones = zones
@@ -480,6 +493,7 @@ public struct PainelArcGauge: View {
         self.statusColor = statusColor
         self.note = note
         self.label = label
+        self.customFormat = format
     }
 
     public var body: some View {
@@ -508,8 +522,8 @@ public struct PainelArcGauge: View {
                             .stroke(theme.colors.strong, style: StrokeStyle(lineWidth: max(1.5, lw * 0.28), lineCap: .round))
                     }
                     Circle().fill(theme.colors.strong).frame(width: lw * 0.75, height: lw * 0.75).position(c)
-                    Text(PainelFormat.compact(scale.lowerBound)).position(x: c.x - r, y: c.y + u * 0.9)
-                    Text(PainelFormat.compact(scale.upperBound)).position(x: c.x + r, y: c.y + u * 0.9)
+                    Text(format(scale.lowerBound)).position(x: c.x - r, y: c.y + u * 0.9)
+                    Text(format(scale.upperBound)).position(x: c.x + r, y: c.y + u * 0.9)
                 }
                 .font(theme.number(u, 0.82)).foregroundStyle(theme.colors.faint)
             }
@@ -524,7 +538,7 @@ public struct PainelArcGauge: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityValue([PainelFormat.compact(value), status, note].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([format(value), status, note].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
